@@ -1,0 +1,94 @@
+name: SonarQube
+
+# The project is analysed by SonarQube Cloud Automatic Analysis on every push
+# to main. The quality-gate job below waits until that analysis covers the
+# exact commit being built, then fails the workflow unless the gate passes.
+# The project is public, so no token is needed for this check.
+#
+# The optional scan job only runs if a SONAR_TOKEN repository secret is added.
+# Before adding one, disable Automatic Analysis in SonarQube Cloud under
+# Project > Administration > Analysis Method, otherwise CI-based analysis is
+# rejected. CI-based analysis is also what enables coverage reporting.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SONAR_HOST_URL: https://sonarcloud.io
+  SONAR_PROJECT_KEY: Tobexrail_night-crew
+
+jobs:
+  quality-gate:
+    name: Quality gate (main)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Wait for analysis of this commit and check the quality gate
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            revision="$(curl -fsS "$SONAR_HOST_URL/api/project_analyses/search?project=$SONAR_PROJECT_KEY&branch=main&ps=1" | jq -r '.analyses[0].revision // empty')"
+            echo "Attempt $attempt: latest analysed revision is ${revision:-unknown}"
+            if [ "$revision" = "$GITHUB_SHA" ]; then
+              break
+            fi
+            if [ "$attempt" = "30" ]; then
+              echo "::error::SonarQube Cloud has not analysed $GITHUB_SHA after 5 minutes."
+              exit 1
+            fi
+            sleep 10
+          done
+          status="$(curl -fsS "$SONAR_HOST_URL/api/qualitygates/project_status?projectKey=$SONAR_PROJECT_KEY&branch=main" | jq -r '.projectStatus.status')"
+          echo "Quality gate status: $status"
+          echo "SonarQube quality gate for $GITHUB_SHA: **$status**" >> "$GITHUB_STEP_SUMMARY"
+          echo "Project: $SONAR_HOST_URL/project/overview?id=$SONAR_PROJECT_KEY" >> "$GITHUB_STEP_SUMMARY"
+          test "$status" = "OK"
+
+  scan:
+    name: CI-based scan (optional, needs SONAR_TOKEN)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - name: Explain why the scan is skipped
+        if: env.SONAR_TOKEN == ''
+        run: echo "::notice::SONAR_TOKEN secret is not set, so CI-based analysis is skipped. Automatic Analysis and the quality-gate job still cover this commit."
+
+      - name: Check out the repository with full history
+        if: env.SONAR_TOKEN != ''
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js 22
+        if: env.SONAR_TOKEN != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run tests with coverage
+        if: env.SONAR_TOKEN != ''
+        run: |
+          mkdir -p coverage
+          node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=coverage/lcov.info
+
+      - name: Analyse with SonarQube Cloud
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ env.SONAR_HOST_URL }}
+
+      - name: Check the quality gate
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-quality-gate-action@v1
+        timeout-minutes: 5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ env.SONAR_HOST_URL }}
