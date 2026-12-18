@@ -1,0 +1,17 @@
+{
+  "name": "night-crew",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Omega agents + Tirion fixes, gated by SonarQube. The repo that fixes itself overnight.",
+  "scripts": {
+    "test": "node --test",
+    "start": "node src/cli.js run",
+    "once": "node src/cli.js once",
+    "report": "node src/cli.js report",
+    "pull-plug": "node src/cli.js pull-plug"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "license": "MIT"
+}
