@@ -1,0 +1,9 @@
+{
+  "pid": 2495,
+  "startedAt": "2026-12-18T22:22:47.977Z",
+  "endsAt": "2026-12-18T23:52:04.056Z",
+  "hours": 1.4878,
+  "cycleMinutes": 25,
+  "log": "runs/night-crew.log",
+  "checkpoint": "state.json"
+}
