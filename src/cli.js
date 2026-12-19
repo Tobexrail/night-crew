@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';import {State} from './state.js';import {scout} from './scout.js';import {plan} from './planner.js';import {fix} from './fixer.js';import {verify} from './verifier.js';import {report} from './reporter.js';
-const log=m=>{const line=`${new Date().toISOString()} ${m}`;console.log(line);fs.mkdirSync('runs',{recursive:true});fs.appendFileSync('runs/night-crew.log',line+'\n');};
+const log=m=>{const line=`${new Date().toISOString()} ${m}`;console.log(line);fs.mkdirSync('runs',{recursive:true});fs.appendFileSync(process.env.LOG_FILE||'runs/night-crew.log',line+'\n');};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 export async function cycle(state){
  state.data.cycle++;log(`cycle ${state.data.cycle} Scout scanning`);
@@ -12,7 +12,7 @@ export async function cycle(state){
   else{if(item.action==='auto-fix-docs')fs.writeFileSync('README.md',before);state.data.reverted.push({...item,detail:ver.detail||res.detail,at:new Date().toISOString()});log(`Verifier REVERT ${item.id}`);}
   state.save(); // checkpoint after every item = pull-the-plug resume
  }
- report(state);state.save();return queue.length;}
+ report(state,process.env.REPORT_FILE||'MORNING-REPORT.md');state.save();return queue.length;}
 const cmd=process.argv[2]||'once';const state=new State(process.env.STATE_FILE||'state.json');
 if(cmd==='once'){await cycle(state);}
 else if(cmd==='report'){console.log(report(state));}
