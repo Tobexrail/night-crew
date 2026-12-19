@@ -4,7 +4,7 @@ const log=m=>{const line=`${new Date().toISOString()} ${m}`;console.log(line);fs
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 export async function cycle(state){
  state.data.cycle++;log(`cycle ${state.data.cycle} Scout scanning`);
- const issues=await scout('.');const queue=plan(issues,new Set(state.data.done.map(x=>x.id)));
+ const issues=await scout('.');const queue=plan(issues,new Set(state.data.done.map(x=>x.id))).slice(0,Number(process.env.MAX_PER_CYCLE||1));
  log(`Planner queued ${queue.length} item(s)`);
  for(const item of queue){log(`Fixer ${item.id} via ${item.action}`);const before=fs.existsSync('README.md')?fs.readFileSync('README.md','utf8'):'';
   const res=await fix(item,'.');const ver=res.ok?await verify('.'):{ok:false,gate:'fix-failed',detail:res.detail};
@@ -17,4 +17,5 @@ const cmd=process.argv[2]||'once';const state=new State(process.env.STATE_FILE||
 if(cmd==='once'){await cycle(state);}
 else if(cmd==='report'){console.log(report(state));}
 else if(cmd==='pull-plug'){log('pull-the-plug: state checkpointed, resume with npm start');state.save();}
-else if(cmd==='run'){const hours=Number(process.env.HOURS||6),every=Number(process.env.CYCLE_MINUTES||25)*60000,end=Date.now()+hours*3600000;log(`Night Crew unattended run ${hours}h, cycle every ${every/60000}m`);while(Date.now()<end){await cycle(state);log('heartbeat checkpoint saved');await sleep(Math.min(every,Math.max(0,end-Date.now())));}log('run complete');report(state);}
+else if(cmd==='run'){const hours=Number(process.env.HOURS||6),every=Number(process.env.CYCLE_MINUTES||25)*60000,end=Date.now()+hours*3600000;log(`Night Crew unattended run ${hours}h, cycle every ${every/60000}m pid=${process.pid}`);
+ fs.mkdirSync('runs',{recursive:true});fs.writeFileSync('runs/run-manifest.json',JSON.stringify({pid:process.pid,startedAt:new Date().toISOString(),endsAt:new Date(end).toISOString(),hours,cycleMinutes:every/60000,log:'runs/night-crew.log',checkpoint:'state.json'},null,2));while(Date.now()<end){await cycle(state);log('heartbeat checkpoint saved');await sleep(Math.min(every,Math.max(0,end-Date.now())));}log('run complete');report(state);}
